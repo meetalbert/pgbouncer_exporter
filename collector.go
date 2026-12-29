@@ -64,9 +64,9 @@ var (
 			"query_count":             {GAUGE, "queries_per_second", 1, "Average queries per second"},
 			"bytes_received":          {GAUGE, "received_bytes_per_second", 1, "Average received bytes per second"},
 			"bytes_sent":              {GAUGE, "sent_bytes_per_second", 1, "Average sent bytes per second"},
-			"xact_time":               {GAUGE, "server_in_transaction_seconds_per_second", 1e-6, "Average seconds spent in transaction per second"},
-			"query_time":              {GAUGE, "queries_duration_seconds_per_second", 1e-6, "Average seconds spent executing queries per second"},
-			"wait_time":               {GAUGE, "client_wait_seconds_per_second", 1e-6, "Average seconds spent waiting for a server per second"},
+			"xact_time":               {GAUGE, "server_in_transaction_seconds_per_second", 1e-6, "Mean duration per transaction in seconds"},
+			"query_time":              {GAUGE, "queries_duration_seconds_per_second", 1e-6, "Mean duration per query in seconds"},
+			"wait_time":               {GAUGE, "client_wait_seconds_per_second", 1e-6, "Mean wait per server assignment in seconds"},
 			"server_assignment_count": {GAUGE, "server_assignments_per_second", 1, "Average server assignments per second"},
 			"client_parse_count":      {GAUGE, "client_parses_per_second", 1, "Average client Parse messages per second"},
 			"server_parse_count":      {GAUGE, "server_parses_per_second", 1, "Average server Parse messages per second"},
@@ -503,6 +503,19 @@ func queryNamespaceMapping(ch chan<- prometheus.Metric, db *sql.DB, namespace st
 	var columnIdx = make(map[string]int, len(columnNames))
 	for i, n := range columnNames {
 		columnIdx[n] = i
+	}
+
+	// SHOW STATS_AVERAGES prefixes only the prepared-statement columns.
+	// Keep support for unprefixed layouts and emit each series only once.
+	if namespace == "stats_averages" {
+		for _, name := range []string{"client_parse_count", "server_parse_count", "bind_count"} {
+			if i, ok := columnIdx["avg_"+name]; ok {
+				if other, exists := columnIdx[name]; exists {
+					columnNames[other] = "" // Ignore the duplicate alias.
+				}
+				columnNames[i] = name
+			}
+		}
 	}
 
 	var columnData = make([]interface{}, len(columnNames))

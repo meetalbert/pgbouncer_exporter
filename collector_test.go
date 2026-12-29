@@ -168,7 +168,7 @@ func TestQueryShowStats(t *testing.T) {
 }
 
 func TestQueryShowStatsAverages(t *testing.T) {
-	// columns are listed in the order PgBouncer SHOW STATS_AVERAGES exposes them
+	// Exercise the unprefixed layout. TestPreparedStatementRateColumns covers PgBouncer aliases.
 	rows := sqlmock.NewRows([]string{"database",
 		"xact_count", "query_count", "server_assignment_count", "bytes_received", "bytes_sent",
 		"xact_time", "query_time", "wait_time", "client_parse_count", "server_parse_count", "bind_count"}).
@@ -176,7 +176,7 @@ func TestQueryShowStatsAverages(t *testing.T) {
 
 	// expected metrics are returned in the same order as the columns (skipping label columns)
 	// Order matches: xact_count, query_count, server_assignment_count, bytes_received, bytes_sent, xact_time, query_time, wait_time, client_parse_count, server_parse_count, bind_count
-	// Note: these are GAUGE types since they represent rates (per second)
+	// Gauges include rates and mean durations per operation.
 	expected := []MetricResult{
 		{labels: labelMap{"database": "pg0"}, metricType: dto.MetricType_GAUGE, value: 15.5},    // xact_count
 		{labels: labelMap{"database": "pg0"}, metricType: dto.MetricType_GAUGE, value: 42.3},    // query_count
