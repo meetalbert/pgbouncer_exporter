@@ -46,6 +46,7 @@ func main() {
 
 	var (
 		connectionStringPointer = kingpin.Flag("pgBouncer.connectionString", "Connection string for accessing pgBouncer.").Default("postgres://postgres:@localhost:6543/pgbouncer?sslmode=disable").Envar("PGBOUNCER_EXPORTER_CONNECTION_STRING").String()
+		stripHost               = kingpin.Flag("client.strip-application-host", "Group client snapshots by removing a matching TCP endpoint appended by application_name_add_host.").Bool()
 		metricsPath             = kingpin.Flag("web.telemetry-path", "Path under which to expose metrics.").Default("/metrics").String()
 		pidFilePath             = kingpin.Flag("pgBouncer.pid-file", pidFileHelpText).Default("").String()
 	)
@@ -67,6 +68,7 @@ func main() {
 		logger.Error("Failed to create exporter")
 		os.Exit(1)
 	}
+	exporter.stripApplicationHost = *stripHost
 	prometheus.MustRegister(exporter)
 	prometheus.MustRegister(versioncollector.NewCollector("pgbouncer_exporter"))
 

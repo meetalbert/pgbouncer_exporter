@@ -23,6 +23,24 @@ The pgbouncer\_exporter requires a configuration change to pgbouncer to ignore a
 
     ignore_startup_parameters = extra_float_digits
 
+### Group client snapshots by application when PgBouncer adds the host
+
+If PgBouncer uses `application_name_add_host = 1`, a TCP client named
+`payments` can appear in `SHOW CLIENTS` as `payments - 192.0.2.1:52104`.
+Each new source port then creates separate count and wait series.
+
+Pass `--client.strip-application-host` to remove one final TCP endpoint
+when it matches the same row's `addr` and `port`. The exporter groups the
+rows before calculating counts and mean wait per database, user and app.
+For example, two payments connections on different ports contribute to
+one count and one mean. Existing metric names and label keys stay the same.
+
+The flag is off by default. Enable it only when the suffix is added by
+PgBouncer and you do not need per-endpoint labels. A literal application
+name ending in its own matching endpoint is indistinguishable. Unix socket
+suffixes, incomplete endpoints and missing address columns are left alone.
+Review any dashboard filters that depend on the full application name.
+
 ## Run with docker
 
 ```

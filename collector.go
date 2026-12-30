@@ -19,7 +19,9 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -265,10 +267,32 @@ func queryShowConfig(ch chan<- prometheus.Metric, db *sql.DB, logger *slog.Logge
 	return nil
 }
 
+// PgBouncer's application_name_add_host appends " - host:port" at login.
+// Only remove a final TCP endpoint matching this row, before grouping clients.
+func stripApplicationHost(name string, addr, port interface{}) string {
+	i := strings.LastIndex(name, " - ")
+	if i <= 0 {
+		return name
+	}
+	endpoint, err := netip.ParseAddrPort(name[i+3:])
+	if err != nil || endpoint.Port() == 0 {
+		return name
+	}
+	host, err := dbToString(addr)
+	if err != nil || host != endpoint.Addr().String() {
+		return name
+	}
+	number, ok := dbToFloat64(port, 1)
+	if !ok || number != float64(endpoint.Port()) {
+		return name
+	}
+	return name[:i]
+}
+
 // Query SHOW CLIENTS to get aggregated snapshot metrics. Returns non-fatal errors if
 // the aggregation fails, and a fatal error if the query itself fails.
 // Note: These metrics are point-in-time snapshots and may vary between scrapes.
-func queryShowClientsSnapshot(ch chan<- prometheus.Metric, db *sql.DB, logger *slog.Logger) ([]error, error) {
+func queryShowClientsSnapshot(ch chan<- prometheus.Metric, db *sql.DB, logger *slog.Logger, stripHost bool) ([]error, error) {
 	rows, err := db.Query("SHOW CLIENTS;")
 	if err != nil {
 		return []error{}, fmt.Errorf("error running SHOW CLIENTS on database: %w", err)
@@ -296,6 +320,8 @@ func queryShowClientsSnapshot(ch chan<- prometheus.Metric, db *sql.DB, logger *s
 		return []error{}, fmt.Errorf("SHOW CLIENTS missing required columns (database, user, application_name, or wait_us)")
 	}
 
+	addrIdx, hasAddr := columnIdx["addr"]
+	portIdx, hasPort := columnIdx["port"]
 	// Prepare scan arguments
 	columnData := make([]interface{}, len(columnNames))
 	scanArgs := make([]interface{}, len(columnNames))
@@ -329,6 +355,10 @@ func queryShowClientsSnapshot(ch chan<- prometheus.Metric, db *sql.DB, logger *s
 		if err != nil {
 			nonfatalErrors = append(nonfatalErrors, fmt.Errorf("error parsing application_name column: %w", err))
 			appName = "unknown"
+		}
+
+		if stripHost && hasAddr && hasPort {
+			appName = stripApplicationHost(appName, columnData[addrIdx], columnData[portIdx])
 		}
 
 		// Extract wait_us
@@ -772,7 +802,7 @@ func (e *Exporter) Collect(ch chan<- prometheus.Metric) {
 		up = 0
 	}
 
-	nonFatalErrors, err := queryShowClientsSnapshot(ch, db, e.logger)
+	nonFatalErrors, err := queryShowClientsSnapshot(ch, db, e.logger, e.stripApplicationHost)
 	if err != nil {
 		e.logger.Warn("error getting SHOW CLIENTS snapshot", "err", err.Error())
 		up = 0

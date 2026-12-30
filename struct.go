@@ -116,7 +116,8 @@ type SnapshotMetrics struct {
 // Exporter collects PgBouncer stats from the given server and exports
 // them using the prometheus metrics package.
 type Exporter struct {
-	conn      *pq.Connector
-	metricMap map[string]MetricMapNamespace
-	logger    *slog.Logger
+	stripApplicationHost bool
+	conn                 *pq.Connector
+	metricMap            map[string]MetricMapNamespace
+	logger               *slog.Logger
 }

@@ -257,7 +257,7 @@ func TestQueryShowClientsSnapshot(t *testing.T) {
 	ch := make(chan prometheus.Metric)
 	go func() {
 		defer close(ch)
-		if _, err := queryShowClientsSnapshot(ch, db, logger); err != nil {
+		if _, err := queryShowClientsSnapshot(ch, db, logger, false); err != nil {
 			t.Errorf("Error running queryShowClientsSnapshot: %s", err)
 		}
 	}()
